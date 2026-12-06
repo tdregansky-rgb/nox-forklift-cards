@@ -242,7 +242,9 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       f('Date issued', esc(d.issued || '—')) + f('Date expiring', esc(d.expires || '—')) +
       f('Issuing authority', esc(d.authority), true) +
       (d.knowledgeTest ? f('Knowledge test passed', esc(d.knowledgeTest), true) : '') + '</div>';
-    const chip = s => s === 'CURRENT' ? '<span class="chip c-ok">CURRENT</span>' : s === 'NO EXPIRY' ? '<span class="chip c-ok">NO EXPIRY</span>' :
+    const chip = s => s === 'CERTIFIED' ? '<span class="chip c-ok">CERTIFIED</span>' :
+      s === 'NOT CERTIFIED' ? '<span class="chip c-bad">NOT CERTIFIED</span>' :
+      s === 'CURRENT' ? '<span class="chip c-ok">CURRENT</span>' : s === 'NO EXPIRY' ? '<span class="chip c-ok">NO EXPIRY</span>' :
       s === 'EXPIRED' ? '<span class="chip c-bad">EXPIRED</span>' : s === 'EXPIRING' ? '<span class="chip c-warn">DUE ≤30 DAYS</span>' :
       '<span class="chip c-miss">EVALUATOR NOT RECORDED</span>';
     const groups = {}; d.lines.forEach(l => (groups[l.group] = groups[l.group] || []).push(l));
@@ -324,6 +326,7 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
         const reUtc = parseMDY(reeval);
         let st = 'CURRENT';
         if (rawSt === 'MISSING EVALUATOR') st = 'MISSING EVALUATOR';
+        else if (rawSt === 'CERTIFIED' || rawSt === 'NOT CERTIFIED') st = rawSt;
         else if (!reeval) st = 'NO EXPIRY';
         else if (reUtc != null && reUtc < tUtc) st = 'EXPIRED';
         else if (reUtc != null && daysBetweenUtc(tUtc, reUtc) <= 30) st = 'EXPIRING';
