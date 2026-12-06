@@ -183,11 +183,15 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       return;
     }
 
+    // No issued permit, or an inactive operator: do not present historical
+    // qualifications (knowledge test, authorized trucks) as a current permit.
+    const unqualified = d.state === 'NOCARD' || /^\s*INACTIVE\b/i.test(d.restrictions || '');
+
     if (printMode) {
       document.title = 'Nox Metals · Wallet card';
       const stClass = d.state === 'CURRENT' ? 'w-ok' : d.state === 'EXPIRED' ? 'w-exp' : 'w-no';
       const stLabel = d.state === 'NOCARD' ? 'NO PERMIT' : esc(d.state);
-      const trucks = (d.trucks && d.trucks.length) ? d.trucks.map(esc).join(', ') : 'None';
+      const trucks = (!unqualified && d.trucks && d.trucks.length) ? d.trucks.map(esc).join(', ') : 'None';
       const qr = d.qrUrl
         ? '<img src="' + esc(d.qrUrl) + '" alt="QR code for the live permit card" width="79" height="79">'
         : '';
@@ -206,7 +210,7 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
         '<div class="w-row"><div class="w-k">Issuing authority</div><div class="w-v">' + esc(d.authority || '—') + '</div></div>' +
         '<div class="w-row"><div class="w-k">Forklift evaluator</div><div class="w-v">' + esc(d.evaluators || '—') + '</div></div>' +
         '<div class="w-row"><div class="w-k">Restrictions</div><div class="w-v">' + esc(d.restrictions || 'None') + '</div></div>' +
-        (d.knowledgeTest ? '<div class="w-row"><div class="w-k">Knowledge test</div><div class="w-v">Passed ' + esc(d.knowledgeTest) + '</div></div>' : '') +
+        (!unqualified && d.knowledgeTest ? '<div class="w-row"><div class="w-k">Knowledge test</div><div class="w-v">Passed ' + esc(d.knowledgeTest) + '</div></div>' : '') +
         '<div class="w-legal">MIOSHA Part 21 R 408.12154 · OSHA 29 CFR 1910.178(l). Valid only with ' + esc(d.firm) +
         ' and for no more than 3 years from issue. Print at 100% scale (do not fit to page). Front is page 1, back is page 2. CR80 (3.375 × 2.125 in).</div>' +
         '</div></div>';
@@ -234,14 +238,14 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
     if (d.state === 'CURRENT' && d.daysLeft != null && d.daysLeft <= 30) warns += '<div class="warnbar w-amber">Re-evaluation due: permit expires in ' + d.daysLeft + ' day' + (d.daysLeft === 1 ? '' : 's') + '.</div>';
     if (d.missingEvaluator > 0) warns += '<div class="warnbar w-orange">' + d.missingEvaluator + ' equipment line' + (d.missingEvaluator === 1 ? ' has' : 's have') + ' no evaluator on record. Nox HSE is completing the record.</div>';
     const f = (k, v, wide) => '<div class="f' + (wide ? ' wide' : '') + '"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>';
-    const trucks = d.trucks.length ? d.trucks.map(esc).join('<br>') : 'None';
+    const trucks = (!unqualified && d.trucks.length) ? d.trucks.map(esc).join('<br>') : 'None';
     const grid = '<div class="grid">' +
       f('Firm', esc(d.firm)) + f('Operator ID', esc(d.opId)) +
       f('Authorized trucks', trucks, true) +
       f('Restrictions', esc(d.restrictions || 'None'), true) +
       f('Date issued', esc(d.issued || '—')) + f('Date expiring', esc(d.expires || '—')) +
       f('Issuing authority', esc(d.authority), true) +
-      (d.knowledgeTest ? f('Knowledge test passed', esc(d.knowledgeTest), true) : '') + '</div>';
+      (!unqualified && d.knowledgeTest ? f('Knowledge test passed', esc(d.knowledgeTest), true) : '') + '</div>';
     const chip = s => s === 'CERTIFIED' ? '<span class="chip c-ok">CERTIFIED</span>' :
       s === 'NOT CERTIFIED' ? '<span class="chip c-bad">NOT CERTIFIED</span>' :
       s === 'CURRENT' ? '<span class="chip c-ok">CURRENT</span>' : s === 'NO EXPIRY' ? '<span class="chip c-ok">NO EXPIRY</span>' :
