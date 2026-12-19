@@ -248,7 +248,7 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
     const initials = String(d.name || '').split(/\s+/).map(w => w[0] || '').slice(0, 2).join('').toUpperCase();
     const pic = '<div class="avatar">' + esc(initials) + '</div>';
     let badge;
-    if (d.state === 'CURRENT') badge = '<div class="badge b-ok"><div class="big">CURRENT</div><div class="meta">Valid through<br>' + esc(d.expires) + '</div></div>';
+    if (d.state === 'CURRENT') badge = '<div class="badge b-ok"><div class="big">VALID</div><div class="meta">Valid through<br>' + esc(d.expires) + '</div></div>';
     else if (d.state === 'EXPIRED') badge = '<div class="badge b-bad"><div class="big">EXPIRED</div><div class="meta">Expired<br>' + esc(d.expires) + '<br>Do not operate</div></div>';
     else badge = '<div class="badge b-none"><div class="big">NO PERMIT</div><div class="meta">No permit issued<br>Do not operate</div></div>';
     let warns = '';
@@ -265,9 +265,9 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       (!unqualified && d.knowledgeTest ? f('Knowledge test passed', esc(d.knowledgeTest), true) : '') + '</div>';
     const chip = s => s === 'CERTIFIED' ? '<span class="chip c-ok">CERTIFIED</span>' :
       s === 'NOT CERTIFIED' ? '<span class="chip c-bad">NOT CERTIFIED</span>' :
-      s === 'CURRENT' ? '<span class="chip c-ok">CURRENT</span>' : s === 'NO EXPIRY' ? '<span class="chip c-ok">NO EXPIRY</span>' :
       s === 'EXPIRED' ? '<span class="chip c-bad">EXPIRED</span>' : s === 'EXPIRING' ? '<span class="chip c-warn">DUE ≤30 DAYS</span>' :
-      '<span class="chip c-miss">EVALUATOR NOT RECORDED</span>';
+      s === 'MISSING EVALUATOR' ? '<span class="chip c-miss">EVALUATOR NOT RECORDED</span>' :
+      '';
     const lineHtml = (l) => {
       if (l.blank) {
         return '<div class="ln"><div class="top"><div class="it">' + esc(l.item) + '</div></div><div class="dl">' +
@@ -323,7 +323,8 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
     const shown = (v) => esc(v || '—');
     const recChip = (st) => {
       if (st === 'NOT RECORDED') return '<span class="chip c-miss">Not recorded</span>';
-      if (st === 'CURRENT' || st === 'CURRENT (no expiry)' || st === 'COMPLETED') return '<span class="chip c-ok">' + esc(st) + '</span>';
+      if (st === 'CURRENT' || st === 'CURRENT (no expiry)' || /^CURRENT\b/.test(st)) return '';
+      if (st === 'COMPLETED') return '<span class="chip c-ok">COMPLETED</span>';
       if (st === 'EXPIRED') return '<span class="chip c-bad">EXPIRED</span>';
       if (st === 'EXPIRING ≤30 DAYS') return '<span class="chip c-warn">EXPIRING ≤30 DAYS</span>';
       if (st === 'MISSING EVALUATOR') return '<span class="chip c-miss">EVALUATOR NOT RECORDED</span>';
@@ -533,8 +534,9 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
         const evaluator = String(r[8] || '').trim();
         const reeval = String(r[9] || '').trim();
         const reUtc = parseMDY(reeval);
-        const blank = !trainer && !trained && !evaluated && !evaluator && !reeval &&
-          rawSt !== 'MISSING EVALUATOR' && rawSt !== 'CERTIFIED' && rawSt !== 'NOT CERTIFIED';
+        const undated = !trained && !evaluated;
+        const keepStatus = rawSt === 'MISSING EVALUATOR' || rawSt === 'CERTIFIED' || rawSt === 'NOT CERTIFIED';
+        const blank = undated && !keepStatus;
         let st = 'CURRENT';
         if (rawSt === 'MISSING EVALUATOR') st = 'MISSING EVALUATOR';
         else if (rawSt === 'CERTIFIED' || rawSt === 'NOT CERTIFIED') st = rawSt;
