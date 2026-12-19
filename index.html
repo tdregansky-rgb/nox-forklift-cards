@@ -255,14 +255,24 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
     const groups = {}; d.lines.forEach(l => (groups[l.group] = groups[l.group] || []).push(l));
     let secs = '';
     Object.keys(groups).forEach(g => {
-      secs += '<div class="sec"><h3>' + esc(g) + '</h3>' + groups[g].map(l =>
-        '<div class="ln"><div class="top"><div class="it">' + esc(l.item) + '</div>' + chip(l.status) + '</div><div class="dl">' +
+      secs += '<div class="sec"><h3>' + esc(g) + '</h3>' + groups[g].map(l => {
+        if (l.blank) {
+          return '<div class="ln"><div class="top"><div class="it">' + esc(l.item) + '</div></div><div class="dl">' +
+            '<span>Trainer <b></b></span>' +
+            '<span>Trained <b></b></span>' +
+            '<span>Evaluated <b></b></span>' +
+            '<span>Evaluator <b></b></span>' +
+            '<span>Re-evaluate by <b></b></span>' +
+            '</div></div>';
+        }
+        return '<div class="ln"><div class="top"><div class="it">' + esc(l.item) + '</div>' + chip(l.status) + '</div><div class="dl">' +
         '<span>Trainer <b>' + esc(l.trainer || '—') + '</b></span>' +
         '<span>Trained <b>' + esc(l.trained || '—') + '</b></span>' +
         '<span>Evaluated <b>' + esc(l.evaluated || '—') + '</b></span>' +
         '<span>Evaluator ' + (l.evaluator ? '<b>' + esc(l.evaluator) + '</b>' : (l.status === 'MISSING EVALUATOR' ? '<b class="nr">Not recorded</b>' : '<b>—</b>')) + '</span>' +
         '<span>Re-evaluate by <b>' + esc(l.reeval || 'No expiry') + '</b></span>' +
-        '</div></div>').join('') + '</div>';
+        '</div></div>';
+      }).join('') + '</div>';
     });
     if (!secs) secs = '<div class="sec"><h3>Equipment &amp; training</h3><div class="ln">No authorizations on file.</div></div>';
 
@@ -394,8 +404,14 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
 
       const lines = rawLines.map(r => {
         const rawSt = String(r[10] || '').trim();
+        const trainer = String(r[5] || '').trim();
+        const trained = String(r[6] || '').trim();
+        const evaluated = String(r[7] || '').trim();
+        const evaluator = String(r[8] || '').trim();
         const reeval = String(r[9] || '').trim();
         const reUtc = parseMDY(reeval);
+        const blank = !trainer && !trained && !evaluated && !evaluator && !reeval &&
+          rawSt !== 'MISSING EVALUATOR' && rawSt !== 'CERTIFIED' && rawSt !== 'NOT CERTIFIED';
         let st = 'CURRENT';
         if (rawSt === 'MISSING EVALUATOR') st = 'MISSING EVALUATOR';
         else if (rawSt === 'CERTIFIED' || rawSt === 'NOT CERTIFIED') st = rawSt;
@@ -403,9 +419,8 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
         else if (reUtc != null && reUtc < tUtc) st = 'EXPIRED';
         else if (reUtc != null && daysBetweenUtc(tUtc, reUtc) <= 30) st = 'EXPIRING';
         return {
-          item: r[3] || '', group: r[4] || '', trainer: r[5] || '',
-          trained: r[6] || '', evaluated: r[7] || '', evaluator: r[8] || '',
-          reeval, status: st
+          item: r[3] || '', group: r[4] || '', trainer, trained, evaluated, evaluator,
+          reeval, status: st, blank
         };
       }).sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
 
