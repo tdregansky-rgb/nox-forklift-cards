@@ -358,6 +358,7 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
 
     const docs = d.docs || [];
     const oscs = d.oscs || [];
+    const cpcs = d.cpcs || [];
     const sectionMap = {};
     const sectionList = [];
     const addSection = (key, title, order) => {
@@ -398,6 +399,13 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
             body += '<div class="osc">Card number: ' + esc(osc.cardNumber) +
               (osc.issued ? ' · Issued ' + esc(osc.issued) : '') + '</div>';
           }
+        }
+        if (sec.key === 'CPR' && l.item === 'CPR & First Aid') {
+          cpcs.forEach(cpc => {
+            if (!cpc.code) return;
+            body += '<div class="osc">eCard code: ' + esc(cpc.code) +
+              (cpc.courseDate ? ' · Course ' + esc(cpc.courseDate) : '') + '</div>';
+          });
         }
       });
       body += recHtml;
@@ -472,6 +480,7 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       const rawSigs = [];
       const rawDocs = [];
       const rawOscs = [];
+      const rawCpcs = [];
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
         if (!r || !r.length) continue;
@@ -490,6 +499,8 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
           rawDocs.push(r);
         } else if (r[0] === 'OSC' && rowId === id) {
           rawOscs.push(r);
+        } else if (r[0] === 'CPC' && rowId === id) {
+          rawCpcs.push(r);
         }
       }
       const checkedAt = nowDetroitLabel();
@@ -569,6 +580,11 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
           course: String(r[3] || '').trim(),
           cardNumber: String(r[4] || '').trim(),
           issued: String(r[5] || '').trim()
+        })),
+        cpcs: rawCpcs.map(r => ({
+          course: String(r[3] || '').trim(),
+          code: String(r[4] == null ? '' : r[4]).trim(),
+          courseDate: String(r[5] || '').trim()
         }))
       }));
     })
