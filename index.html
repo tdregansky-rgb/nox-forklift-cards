@@ -54,6 +54,7 @@
   .dl{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 12px;margin-top:8px;font-size:12px;color:var(--mute)}
   .dl span b{color:var(--ink);font-weight:650}
   .nr{color:var(--miss)!important;font-weight:800!important}
+  a.sign{color:var(--navy);font-weight:800;text-decoration:underline}
   .foot{margin:22px 20px 20px;font-size:11.5px;color:var(--mute);line-height:1.5;border-top:1px solid var(--line);padding-top:12px}
   .msg{padding:36px 22px;text-align:center}
   .msg h2{margin:0 0 8px;font-size:20px} .msg p{color:var(--mute);font-size:14px;margin:0;line-height:1.5}
@@ -265,11 +266,71 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
     });
     if (!secs) secs = '<div class="sec"><h3>Equipment &amp; training</h3><div class="ln">No authorizations on file.</div></div>';
 
+    const shown = (v) => esc(v || '—');
+    const recChip = (st) => {
+      if (st === 'NOT RECORDED') return '<span class="chip c-miss">Not recorded</span>';
+      if (st === 'CURRENT' || st === 'CURRENT (no expiry)' || st === 'COMPLETED') return '<span class="chip c-ok">' + esc(st) + '</span>';
+      if (st === 'EXPIRED') return '<span class="chip c-bad">EXPIRED</span>';
+      if (st === 'EXPIRING ≤30 DAYS') return '<span class="chip c-warn">EXPIRING ≤30 DAYS</span>';
+      if (st === 'MISSING EVALUATOR') return '<span class="chip c-miss">EVALUATOR NOT RECORDED</span>';
+      return st ? '<span class="chip c-miss">' + esc(st) + '</span>' : '';
+    };
+    const recs = d.recs || [];
+    const orient = recs.filter(r => r.kind === 'ORIENTATION');
+    const forks = recs.filter(r => r.kind === 'FORKLIFT');
+    let recSec = '';
+    if (recs.length) {
+      recSec = '<div class="sec"><h3>Training records</h3>' +
+        orient.map(r => {
+          if (r.status === 'NOT RECORDED') {
+            return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Safety orientation') + '</div>' + recChip(r.status) + '</div><div class="dl"><span class="nr">Not recorded</span></div></div>';
+          }
+          return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Safety orientation') + '</div>' + recChip(r.status) + '</div><div class="dl">' +
+            '<span>Trained <b>' + shown(r.trained) + '</b></span>' +
+            '<span>Trainer <b>' + shown(r.trainer) + '</b></span>' +
+            '<span>Evaluated <b>' + shown(r.evaluated) + '</b></span>' +
+            '<span>Evaluator <b>' + shown(r.evaluator) + '</b></span>' +
+            '</div></div>';
+        }).join('') +
+        forks.map(r => {
+          if (r.status === 'NOT RECORDED') {
+            return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Forklift training') + '</div>' + recChip(r.status) + '</div><div class="dl"><span class="nr">Not recorded</span></div></div>';
+          }
+          return '<div class="ln"><div class="top"><div class="it">' + esc(r.item) + '</div>' + recChip(r.status) + '</div><div class="dl">' +
+            '<span>Trained <b>' + shown(r.trained) + '</b></span>' +
+            '<span>Evaluated <b>' + shown(r.evaluated) + '</b></span>' +
+            '<span>Trainer <b>' + shown(r.trainer) + '</b></span>' +
+            '<span>Evaluator <b>' + shown(r.evaluator) + '</b></span>' +
+            '<span>Re-evaluate by <b>' + shown(r.reeval) + '</b></span>' +
+            '</div></div>';
+        }).join('') + '</div>';
+    }
+
+    const sigOrder = { F1: 0, F2: 1, F5: 2 };
+    const sigs = (d.sigs || []).filter(s => s.formKey === 'F1' || s.formKey === 'F2' || s.formKey === 'F5')
+      .slice().sort((a, b) => sigOrder[a.formKey] - sigOrder[b.formKey]);
+    let sigSec = '';
+    if (sigs.length) {
+      sigSec = '<div class="sec"><h3>E-signature records</h3>' + sigs.map(s => {
+        if (s.status === 'SIGNED') {
+          const how = s.method === 'EMAIL REPLY' ? ' (email reply)' : '';
+          return '<div class="ln"><div class="top"><div class="it">' + esc(s.formName) + '</div><span class="chip c-ok">SIGNED</span></div><div class="dl">' +
+            '<span>Signed <b>' + shown(s.signed) + '</b>' + how + '</span></div></div>';
+        }
+        const url = String(s.signUrl || '').trim();
+        const safe = url.indexOf('https://docs.google.com/') === 0;
+        const action = safe
+          ? '<a class="sign" href="' + esc(url) + '" target="_blank" rel="noopener">SIGN HERE</a>'
+          : 'SIGN HERE';
+        return '<div class="ln"><div class="top"><div class="it">' + esc(s.formName) + '</div></div><div class="dl"><span>' + action + '</span></div></div>';
+      }).join('') + '</div>';
+    }
+
     root.innerHTML = '<div class="wrap"><div class="card" id="card">' + head(d.address) +
       '<div class="who">' + pic + '<div><div class="name">' + esc(d.name) + '</div><div class="opid">Operator ID ' + esc(d.opId) + ' · ' + esc(d.firm) + '</div></div></div>' +
       badge + warns +
       '<div class="live"><span class="dot"></span><span>Live record · checked <span id="clk"></span></span></div>' +
-      grid + secs +
+      grid + secs + recSec + sigSec +
       '<div class="foot">This permit is valid only with ' + esc(d.firm) + ' and for no more than 3 years from issue (MIOSHA R 408.12154(5)). ' +
       'Training and practical evaluation certified per OSHA 29 CFR 1910.178(l)(6). Read live from Nox Metals HSE records at ' + esc(d.checkedAt) + '.' +
       '<br>Questions: ' + esc(d.authority) + ' · ' + esc(d.address) + '</div></div>' +
@@ -299,15 +360,22 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       let meta = { firm: 'Nox Metals', address: '1350 Jarvis St, Ferndale, MI 48220', authority: 'Therle Dregansky, HSE Manager' };
       let op = null;
       const rawLines = [];
+      const rawRecs = [];
+      const rawSigs = [];
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
         if (!r || !r.length) continue;
+        const rowId = String(r[1] || '').trim().toUpperCase();
         if (r[0] === 'META') {
           meta = { firm: r[1] || meta.firm, address: r[2] || meta.address, authority: r[3] || meta.authority };
-        } else if (r[0] === 'OP' && String(r[1] || '').trim().toUpperCase() === id) {
+        } else if (r[0] === 'OP' && rowId === id) {
           op = r;
-        } else if (r[0] === 'LINE' && String(r[1] || '').trim().toUpperCase() === id) {
+        } else if (r[0] === 'LINE' && rowId === id) {
           rawLines.push(r);
+        } else if (r[0] === 'REC' && rowId === id) {
+          rawRecs.push(r);
+        } else if (r[0] === 'SIG' && rowId === id) {
+          rawSigs.push(r);
         }
       }
       const checkedAt = nowDetroitLabel();
@@ -359,7 +427,17 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
         knowledgeTest: String(op[7] || '').trim(),
         token: id, cardUrl, qrUrl, walletPrintUrl,
         evaluators: evs.join(', '),
-        checkedAt, lines
+        checkedAt, lines,
+        recs: rawRecs.map(r => ({
+          kind: String(r[3] || '').trim(), item: r[4] || '', trainer: r[5] || '',
+          trained: r[6] || '', evaluated: r[7] || '', evaluator: r[8] || '',
+          reeval: r[9] || '', status: String(r[10] || '').trim()
+        })),
+        sigs: rawSigs.map(r => ({
+          formKey: String(r[3] || '').trim(), formName: r[4] || '',
+          status: String(r[5] || '').trim(), signed: r[6] || '',
+          signUrl: r[7] || '', method: String(r[8] || '').trim()
+        }))
       }));
     })
     .catch(err => {
