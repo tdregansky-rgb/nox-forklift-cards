@@ -263,14 +263,10 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       f('Date issued', esc(d.issued || '—')) + f('Date expiring', esc(d.expires || '—')) +
       f('Issuing authority', esc(d.authority), true) +
       (!unqualified && d.knowledgeTest ? f('Knowledge test passed', esc(d.knowledgeTest), true) : '') + '</div>';
-    const chip = s => s === 'CERTIFIED' ? '<span class="chip c-ok">CERTIFIED</span>' :
-      s === 'NOT CERTIFIED' ? '<span class="chip c-bad">NOT CERTIFIED</span>' :
-      s === 'EXPIRED' ? '<span class="chip c-bad">EXPIRED</span>' : s === 'EXPIRING' ? '<span class="chip c-warn">DUE ≤30 DAYS</span>' :
-      s === 'MISSING EVALUATOR' ? '<span class="chip c-miss">EVALUATOR NOT RECORDED</span>' :
-      '';
+    const lineTitle = (item) => String(item || '').replace(/\s+·\s+(NOT )?CERTIFIED\s*$/, '');
     const lineHtml = (l) => {
       if (l.blank) {
-        return '<div class="ln"><div class="top"><div class="it">' + esc(l.item) + '</div></div><div class="dl">' +
+        return '<div class="ln"><div class="top"><div class="it">' + esc(lineTitle(l.item)) + '</div></div><div class="dl">' +
           '<span>Trainer <b></b></span>' +
           '<span>Trained <b></b></span>' +
           '<span>Evaluated <b></b></span>' +
@@ -278,11 +274,11 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
           '<span>Re-evaluate by <b></b></span>' +
           '</div></div>';
       }
-      return '<div class="ln"><div class="top"><div class="it">' + esc(l.item) + '</div>' + chip(l.status) + '</div><div class="dl">' +
+      return '<div class="ln"><div class="top"><div class="it">' + esc(lineTitle(l.item)) + '</div></div><div class="dl">' +
         '<span>Trainer <b>' + esc(l.trainer || '—') + '</b></span>' +
         '<span>Trained <b>' + esc(l.trained || '—') + '</b></span>' +
         '<span>Evaluated <b>' + esc(l.evaluated || '—') + '</b></span>' +
-        '<span>Evaluator ' + (l.evaluator ? '<b>' + esc(l.evaluator) + '</b>' : (l.status === 'MISSING EVALUATOR' ? '<b class="nr">Not recorded</b>' : '<b>—</b>')) + '</span>' +
+        '<span>Evaluator <b>' + esc(l.evaluator || '—') + '</b></span>' +
         '<span>Re-evaluate by <b>' + esc(l.reeval || 'No expiry') + '</b></span>' +
         '</div></div>';
     };
@@ -321,23 +317,20 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       '<div class="doc"><a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(label) + '</a></div>';
 
     const shown = (v) => esc(v || '—');
-    const recChip = (st) => {
-      if (st === 'NOT RECORDED') return '<span class="chip c-miss">Not recorded</span>';
-      if (st === 'CURRENT' || st === 'CURRENT (no expiry)' || /^CURRENT\b/.test(st)) return '';
-      if (st === 'COMPLETED') return '<span class="chip c-ok">COMPLETED</span>';
-      if (st === 'EXPIRED') return '<span class="chip c-bad">EXPIRED</span>';
-      if (st === 'EXPIRING ≤30 DAYS') return '<span class="chip c-warn">EXPIRING ≤30 DAYS</span>';
-      if (st === 'MISSING EVALUATOR') return '<span class="chip c-miss">EVALUATOR NOT RECORDED</span>';
-      return st ? '<span class="chip c-miss">' + esc(st) + '</span>' : '';
-    };
+    const recBlank = () => '<div class="dl">' +
+      '<span>Trained <b></b></span>' +
+      '<span>Trainer <b></b></span>' +
+      '<span>Evaluated <b></b></span>' +
+      '<span>Evaluator <b></b></span>' +
+      '</div>';
     const recs = d.recs || [];
     const orient = recs.filter(r => r.kind === 'ORIENTATION');
     const forks = recs.filter(r => r.kind === 'FORKLIFT');
     const orientHtml = orient.map(r => {
       if (r.status === 'NOT RECORDED') {
-        return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Safety orientation') + '</div>' + recChip(r.status) + '</div><div class="dl"><span class="nr">Not recorded</span></div></div>';
+        return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Safety orientation') + '</div></div>' + recBlank() + '</div>';
       }
-      return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Safety orientation') + '</div>' + recChip(r.status) + '</div><div class="dl">' +
+      return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Safety orientation') + '</div></div><div class="dl">' +
         '<span>Trained <b>' + shown(r.trained) + '</b></span>' +
         '<span>Trainer <b>' + shown(r.trainer) + '</b></span>' +
         '<span>Evaluated <b>' + shown(r.evaluated) + '</b></span>' +
@@ -346,9 +339,9 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
     }).join('');
     const forkHtml = forks.map(r => {
       if (r.status === 'NOT RECORDED') {
-        return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Forklift training') + '</div>' + recChip(r.status) + '</div><div class="dl"><span class="nr">Not recorded</span></div></div>';
+        return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Forklift training') + '</div></div>' + recBlank() + '</div>';
       }
-      return '<div class="ln"><div class="top"><div class="it">' + esc(r.item) + '</div>' + recChip(r.status) + '</div><div class="dl">' +
+      return '<div class="ln"><div class="top"><div class="it">' + esc(r.item) + '</div></div><div class="dl">' +
         '<span>Trained <b>' + shown(r.trained) + '</b></span>' +
         '<span>Evaluated <b>' + shown(r.evaluated) + '</b></span>' +
         '<span>Trainer <b>' + shown(r.trainer) + '</b></span>' +
@@ -535,8 +528,7 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
         const reeval = String(r[9] || '').trim();
         const reUtc = parseMDY(reeval);
         const undated = !trained && !evaluated;
-        const keepStatus = rawSt === 'MISSING EVALUATOR' || rawSt === 'CERTIFIED' || rawSt === 'NOT CERTIFIED';
-        const blank = undated && !keepStatus;
+        const blank = undated;
         let st = 'CURRENT';
         if (rawSt === 'MISSING EVALUATOR') st = 'MISSING EVALUATOR';
         else if (rawSt === 'CERTIFIED' || rawSt === 'NOT CERTIFIED') st = rawSt;
