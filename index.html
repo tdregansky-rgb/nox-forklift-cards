@@ -55,6 +55,9 @@
   .dl span b{color:var(--ink);font-weight:650}
   .nr{color:var(--miss)!important;font-weight:800!important}
   a.sign{color:var(--navy);font-weight:800;text-decoration:underline}
+  .doc{margin:0 0 8px;font-size:12.5px;line-height:1.4}
+  .doc a{color:var(--navy);font-weight:700;text-decoration:underline}
+  .osc{margin:-2px 0 8px;padding:0 2px;font-size:12.5px;color:var(--ink);font-weight:650}
   .foot{margin:22px 20px 20px;font-size:11.5px;color:var(--mute);line-height:1.5;border-top:1px solid var(--line);padding-top:12px}
   .msg{padding:36px 22px;text-align:center}
   .msg h2{margin:0 0 8px;font-size:20px} .msg p{color:var(--mute);font-size:14px;margin:0;line-height:1.5}
@@ -111,7 +114,20 @@
 const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26RRfzjWsTNrfm_5eK2xFOl07iu3BWIeNuGVm4i630mJKeZW8rl7pwUJeOBxl-qaI3M_4M9CdOEXp/pub?gid=518597773&single=true&output=csv';
 
 (function(){
-  const GROUP_ORDER = ['Forklift', 'Aerial lifts (MEWP)', 'Cranes', 'Saws', 'Safety training', 'Emergency response'];
+  const SECTION_FALLBACK = [
+    { key: 'ORIENTATION', title: 'Safety Orientation & Policy', order: 1 },
+    { key: 'FORKLIFT', title: 'Powered Industrial Trucks (Forklift)', order: 2 },
+    { key: 'MEWP', title: 'Aerial Lifts (MEWP)', order: 3 },
+    { key: 'CRANE', title: 'Cranes', order: 4 },
+    { key: 'SAW', title: 'Saws & Cutting', order: 5 },
+    { key: 'LOTO', title: 'Lockout/Tagout (Energy Control)', order: 6 },
+    { key: 'HAZCOM', title: 'Hazard Communication', order: 7 },
+    { key: 'CPR', title: 'CPR / First Aid', order: 8 },
+    { key: 'EXTINGUISHER', title: 'Fire Extinguisher', order: 9 },
+    { key: 'OSHA', title: 'OSHA-10 / OSHA-30', order: 10 }
+  ];
+  const CPR_VERIFY_URL = 'https://ecards.heart.org/student/myecards';
+  const OSHA_VERIFY_URL = 'https://verify.360training.com/certificate-validation';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const root = document.getElementById('root');
   const params = new URLSearchParams(location.search);
@@ -252,29 +268,57 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       s === 'CURRENT' ? '<span class="chip c-ok">CURRENT</span>' : s === 'NO EXPIRY' ? '<span class="chip c-ok">NO EXPIRY</span>' :
       s === 'EXPIRED' ? '<span class="chip c-bad">EXPIRED</span>' : s === 'EXPIRING' ? '<span class="chip c-warn">DUE ≤30 DAYS</span>' :
       '<span class="chip c-miss">EVALUATOR NOT RECORDED</span>';
-    const groups = {}; d.lines.forEach(l => (groups[l.group] = groups[l.group] || []).push(l));
-    let secs = '';
-    Object.keys(groups).forEach(g => {
-      secs += '<div class="sec"><h3>' + esc(g) + '</h3>' + groups[g].map(l => {
-        if (l.blank) {
-          return '<div class="ln"><div class="top"><div class="it">' + esc(l.item) + '</div></div><div class="dl">' +
-            '<span>Trainer <b></b></span>' +
-            '<span>Trained <b></b></span>' +
-            '<span>Evaluated <b></b></span>' +
-            '<span>Evaluator <b></b></span>' +
-            '<span>Re-evaluate by <b></b></span>' +
-            '</div></div>';
-        }
-        return '<div class="ln"><div class="top"><div class="it">' + esc(l.item) + '</div>' + chip(l.status) + '</div><div class="dl">' +
+    const lineHtml = (l) => {
+      if (l.blank) {
+        return '<div class="ln"><div class="top"><div class="it">' + esc(l.item) + '</div></div><div class="dl">' +
+          '<span>Trainer <b></b></span>' +
+          '<span>Trained <b></b></span>' +
+          '<span>Evaluated <b></b></span>' +
+          '<span>Evaluator <b></b></span>' +
+          '<span>Re-evaluate by <b></b></span>' +
+          '</div></div>';
+      }
+      return '<div class="ln"><div class="top"><div class="it">' + esc(l.item) + '</div>' + chip(l.status) + '</div><div class="dl">' +
         '<span>Trainer <b>' + esc(l.trainer || '—') + '</b></span>' +
         '<span>Trained <b>' + esc(l.trained || '—') + '</b></span>' +
         '<span>Evaluated <b>' + esc(l.evaluated || '—') + '</b></span>' +
         '<span>Evaluator ' + (l.evaluator ? '<b>' + esc(l.evaluator) + '</b>' : (l.status === 'MISSING EVALUATOR' ? '<b class="nr">Not recorded</b>' : '<b>—</b>')) + '</span>' +
         '<span>Re-evaluate by <b>' + esc(l.reeval || 'No expiry') + '</b></span>' +
         '</div></div>';
-      }).join('') + '</div>';
-    });
-    if (!secs) secs = '<div class="sec"><h3>Equipment &amp; training</h3><div class="ln">No authorizations on file.</div></div>';
+    };
+    const sectionKeyForLine = (l) => {
+      const item = String(l.item || '');
+      const g = l.group;
+      if (g === 'Forklift') return 'FORKLIFT';
+      if (g === 'Aerial lifts (MEWP)') return 'MEWP';
+      if (g === 'Cranes') return 'CRANE';
+      if (g === 'Saws') return 'SAW';
+      if (g === 'Emergency response') {
+        if (item === 'CPR & First Aid') return 'CPR';
+        if (item === 'Extinguisher use') return 'EXTINGUISHER';
+      }
+      if (g === 'Safety training') {
+        if (item === 'Safety policy / PPE' || item === 'Workplace violence prevention (WVPP)' ||
+            item.indexOf('PPE training certification') === 0 || item.indexOf('IIPP') === 0) return 'ORIENTATION';
+        if (item === 'Lockout / tagout' || item.indexOf('Lockout/tagout authorized employee') === 0) return 'LOTO';
+        if (item === 'HazCom / SDS') return 'HAZCOM';
+        if (item === 'OSHA 10' || item === 'OSHA 30') return 'OSHA';
+      }
+      return 'OTHER';
+    };
+    const docIsLinkable = (doc) => {
+      const title = String(doc.docTitle || '').trim();
+      const url = String(doc.url || '').trim();
+      if (!title || title === '(none found)' || title.indexOf('(provider course') === 0) return false;
+      return url.indexOf('https://') === 0;
+    };
+    const docLinksHtml = (docs) => (docs || []).filter(docIsLinkable).map(doc => {
+      const rev = String(doc.revision || '').trim();
+      return '<div class="doc"><a href="' + esc(doc.url) + '" target="_blank" rel="noopener">View program: ' +
+        esc(doc.docTitle) + (rev ? ' (' + esc(rev) + ')' : '') + '</a></div>';
+    }).join('');
+    const verifyLink = (href, label) =>
+      '<div class="doc"><a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(label) + '</a></div>';
 
     const shown = (v) => esc(v || '—');
     const recChip = (st) => {
@@ -288,33 +332,87 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
     const recs = d.recs || [];
     const orient = recs.filter(r => r.kind === 'ORIENTATION');
     const forks = recs.filter(r => r.kind === 'FORKLIFT');
-    let recSec = '';
-    if (recs.length) {
-      recSec = '<div class="sec"><h3>Training records</h3>' +
-        orient.map(r => {
-          if (r.status === 'NOT RECORDED') {
-            return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Safety orientation') + '</div>' + recChip(r.status) + '</div><div class="dl"><span class="nr">Not recorded</span></div></div>';
+    const orientHtml = orient.map(r => {
+      if (r.status === 'NOT RECORDED') {
+        return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Safety orientation') + '</div>' + recChip(r.status) + '</div><div class="dl"><span class="nr">Not recorded</span></div></div>';
+      }
+      return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Safety orientation') + '</div>' + recChip(r.status) + '</div><div class="dl">' +
+        '<span>Trained <b>' + shown(r.trained) + '</b></span>' +
+        '<span>Trainer <b>' + shown(r.trainer) + '</b></span>' +
+        '<span>Evaluated <b>' + shown(r.evaluated) + '</b></span>' +
+        '<span>Evaluator <b>' + shown(r.evaluator) + '</b></span>' +
+        '</div></div>';
+    }).join('');
+    const forkHtml = forks.map(r => {
+      if (r.status === 'NOT RECORDED') {
+        return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Forklift training') + '</div>' + recChip(r.status) + '</div><div class="dl"><span class="nr">Not recorded</span></div></div>';
+      }
+      return '<div class="ln"><div class="top"><div class="it">' + esc(r.item) + '</div>' + recChip(r.status) + '</div><div class="dl">' +
+        '<span>Trained <b>' + shown(r.trained) + '</b></span>' +
+        '<span>Evaluated <b>' + shown(r.evaluated) + '</b></span>' +
+        '<span>Trainer <b>' + shown(r.trainer) + '</b></span>' +
+        '<span>Evaluator <b>' + shown(r.evaluator) + '</b></span>' +
+        '<span>Re-evaluate by <b>' + shown(r.reeval) + '</b></span>' +
+        '</div></div>';
+    }).join('');
+
+    const docs = d.docs || [];
+    const oscs = d.oscs || [];
+    const sectionMap = {};
+    const sectionList = [];
+    const addSection = (key, title, order) => {
+      if (sectionMap[key]) return sectionMap[key];
+      const sec = { key, title, order, docs: [] };
+      sectionMap[key] = sec;
+      sectionList.push(sec);
+      return sec;
+    };
+    docs.slice().sort((a, b) => (a.order - b.order) || 0).forEach(doc => {
+      const sec = addSection(doc.key, doc.sectionTitle || doc.key, doc.order);
+      if (doc.sectionTitle) sec.title = doc.sectionTitle;
+      sec.docs.push(doc);
+    });
+    SECTION_FALLBACK.forEach(s => addSection(s.key, s.title, s.order));
+    sectionList.sort((a, b) => a.order - b.order);
+
+    const linesByKey = {};
+    const otherLines = [];
+    d.lines.forEach(l => {
+      const key = sectionKeyForLine(l);
+      if (key === 'OTHER') otherLines.push(l);
+      else (linesByKey[key] = linesByKey[key] || []).push(l);
+    });
+
+    let secs = '';
+    sectionList.forEach(sec => {
+      const lines = linesByKey[sec.key] || [];
+      const recHtml = sec.key === 'ORIENTATION' ? orientHtml : sec.key === 'FORKLIFT' ? forkHtml : '';
+      const links = docLinksHtml(sec.docs);
+      if (!lines.length && !recHtml && !links) return;
+      let body = links;
+      lines.forEach(l => {
+        body += lineHtml(l);
+        if (sec.key === 'OSHA') {
+          const osc = oscs.filter(o => o.course === l.item)[0];
+          if (osc && osc.cardNumber) {
+            body += '<div class="osc">Card number: ' + esc(osc.cardNumber) +
+              (osc.issued ? ' · Issued ' + esc(osc.issued) : '') + '</div>';
           }
-          return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Safety orientation') + '</div>' + recChip(r.status) + '</div><div class="dl">' +
-            '<span>Trained <b>' + shown(r.trained) + '</b></span>' +
-            '<span>Trainer <b>' + shown(r.trainer) + '</b></span>' +
-            '<span>Evaluated <b>' + shown(r.evaluated) + '</b></span>' +
-            '<span>Evaluator <b>' + shown(r.evaluator) + '</b></span>' +
-            '</div></div>';
-        }).join('') +
-        forks.map(r => {
-          if (r.status === 'NOT RECORDED') {
-            return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Forklift training') + '</div>' + recChip(r.status) + '</div><div class="dl"><span class="nr">Not recorded</span></div></div>';
-          }
-          return '<div class="ln"><div class="top"><div class="it">' + esc(r.item) + '</div>' + recChip(r.status) + '</div><div class="dl">' +
-            '<span>Trained <b>' + shown(r.trained) + '</b></span>' +
-            '<span>Evaluated <b>' + shown(r.evaluated) + '</b></span>' +
-            '<span>Trainer <b>' + shown(r.trainer) + '</b></span>' +
-            '<span>Evaluator <b>' + shown(r.evaluator) + '</b></span>' +
-            '<span>Re-evaluate by <b>' + shown(r.reeval) + '</b></span>' +
-            '</div></div>';
-        }).join('') + '</div>';
+        }
+      });
+      body += recHtml;
+      if (sec.key === 'CPR' && lines.some(l => l.item === 'CPR & First Aid' && !l.blank)) {
+        body += verifyLink(CPR_VERIFY_URL, 'Verify CPR / First Aid card (American Heart Association eCards)');
+      }
+      if (sec.key === 'OSHA') {
+        body += verifyLink(OSHA_VERIFY_URL, 'Verify OSHA card (360training)');
+      }
+      secs += '<div class="sec"><h3>' + esc(sec.title) + '</h3>' + body + '</div>';
+    });
+    if (otherLines.length) {
+      secs += '<div class="sec"><h3>Other training</h3>' + otherLines.map(lineHtml).join('') + '</div>';
     }
+    if (!secs) secs = '<div class="sec"><h3>Equipment &amp; training</h3><div class="ln">No authorizations on file.</div></div>';
 
     const sigOrder = { F1: 0, F2: 1, F5: 2 };
     const sigs = (d.sigs || []).filter(s => s.formKey === 'F1' || s.formKey === 'F2' || s.formKey === 'F5')
@@ -340,7 +438,7 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       '<div class="who">' + pic + '<div><div class="name">' + esc(d.name) + '</div><div class="opid">Operator ID ' + esc(d.opId) + ' · ' + esc(d.firm) + '</div></div></div>' +
       badge + warns +
       '<div class="live"><span class="dot"></span><span>Live record · checked <span id="clk"></span></span></div>' +
-      grid + secs + recSec + sigSec +
+      grid + secs + sigSec +
       '<div class="foot">This permit is valid only with ' + esc(d.firm) + ' and for no more than 3 years from issue (MIOSHA R 408.12154(5)). ' +
       'Training and practical evaluation certified per OSHA 29 CFR 1910.178(l)(6). Read live from Nox Metals HSE records at ' + esc(d.checkedAt) + '.' +
       '<br>Questions: ' + esc(d.authority) + ' · ' + esc(d.address) + '</div></div>' +
@@ -372,6 +470,8 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       const rawLines = [];
       const rawRecs = [];
       const rawSigs = [];
+      const rawDocs = [];
+      const rawOscs = [];
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
         if (!r || !r.length) continue;
@@ -386,6 +486,10 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
           rawRecs.push(r);
         } else if (r[0] === 'SIG' && rowId === id) {
           rawSigs.push(r);
+        } else if (r[0] === 'DOC') {
+          rawDocs.push(r);
+        } else if (r[0] === 'OSC' && rowId === id) {
+          rawOscs.push(r);
         }
       }
       const checkedAt = nowDetroitLabel();
@@ -422,7 +526,7 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
           item: r[3] || '', group: r[4] || '', trainer, trained, evaluated, evaluator,
           reeval, status: st, blank
         };
-      }).sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
+      });
 
       const baseUrl = location.origin + location.pathname;
       const cardUrl = baseUrl + '?id=' + encodeURIComponent(id) + (params.get('csv') ? '&csv=' + encodeURIComponent(params.get('csv')) : '');
@@ -452,6 +556,19 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
           formKey: String(r[3] || '').trim(), formName: r[4] || '',
           status: String(r[5] || '').trim(), signed: r[6] || '',
           signUrl: r[7] || '', method: String(r[8] || '').trim()
+        })),
+        docs: rawDocs.map(r => ({
+          order: +String(r[2] || '').trim() || 99,
+          key: String(r[3] || '').trim(),
+          sectionTitle: String(r[4] || '').trim(),
+          docTitle: String(r[5] || '').trim(),
+          revision: String(r[6] || '').trim(),
+          url: String(r[7] || '').trim()
+        })),
+        oscs: rawOscs.map(r => ({
+          course: String(r[3] || '').trim(),
+          cardNumber: String(r[4] || '').trim(),
+          issued: String(r[5] || '').trim()
         }))
       }));
     })
