@@ -188,7 +188,158 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
     return (a != null && b != null) ? Math.round((b - a) / 86400000) : null;
   }
 
+
+  // ---- Office staff: safety-training record only (Therle, 12/21/2026 9:05 PM) ----
+  // Tokens of office-only staff whose live card shows their safety training record, with no permit
+  // status, no "NO PERMIT" and no forklift/equipment/permit sections. Keep in sync with
+  // print/office-staff.json (used by the weekly QR print run).
+  const OFFICE_STAFF = {
+    'BMCGKJ6LR4': 'Danny Steiner',
+    'D2ENSSET7A': 'Derek Ballas',
+    'KVU33GUNU3': 'Ellie Beard',
+    'CCPVBQFPCT': 'Evan Engles',
+    'Y48NQUOGPN': 'Holden McCulloch',
+    '0PEAC3JMPH': 'Mary Sawa',
+    'TABJ86S239': 'Maxwell Auger',
+    'XHJWC3K9QX': 'Michael Herzog',
+    'TNKB22C4CC': 'Mohammad Abou-Rass',
+    'TWTKKR4TU7': 'Ryan Rana',
+    'TCT3V0RDN0': 'Swapnil Gautam',
+    'SF6VGG7UU3': 'Trenton Magryta',
+    'S7HJLPF75B': 'Zay Rosen'
+  };
+
+  function isOfficeStaff(d) {
+    return !!(d && d.token && OFFICE_STAFF[String(d.token).toUpperCase()]);
+  }
+
+  // Same rule as the wallet card: automatic "NOT CERTIFIED" PPE/LOTO status rows are not recorded training.
+  function officeRecorded(l) {
+    if (l.blank) return false;
+    if (/NOT CERTIFIED/i.test(String(l.item || ''))) return false;
+    if (l.status === 'NOT CERTIFIED') return false;
+    return true;
+  }
+
+  function renderOffice(d) {
+    const officeHead = '<div class="hdr"><div class="brand"><div class="mark">N</div><div><b>NOX METALS</b><small>' + esc(d.address || 'Ferndale, Michigan') + '</small></div></div>' +
+      '<div class="title">Safety Training Record</div><div class="sub">Office staff</div></div>';
+    const lineTitle = (item) => String(item || '').replace(/\s+·\s+(NOT )?CERTIFIED\s*$/, '');
+    const shown = (v) => esc(v || '—');
+    const safetyLines = (d.lines || []).filter(l => (l.group === 'Safety training' || l.group === 'Emergency response') && officeRecorded(l));
+    const orient = (d.recs || []).filter(r => r.kind === 'ORIENTATION' && r.status !== 'NOT RECORDED' && (r.trained || r.evaluated));
+    const recorded = safetyLines.length > 0 || orient.length > 0;
+
+    if (printMode) {
+      document.title = 'Nox Metals · Safety training card';
+      const items = safetyLines.map(l => '<div class="w-row"><div class="w-v">' + esc(lineTitle(l.item)) + '</div><div class="w-k" style="text-align:right">' + esc(l.trained || '') + '</div></div>').join('') +
+        orient.map(r => '<div class="w-row"><div class="w-v">' + esc(r.item || 'Safety orientation') + '</div><div class="w-k" style="text-align:right">' + esc(r.trained || '') + '</div></div>').join('');
+      const qr = d.qrUrl ? '<img src="' + esc(d.qrUrl) + '" alt="QR code for the live card" width="79" height="79">' : '';
+      const front = '<div class="wallet" id="wallet-front"><div class="w-front"><div class="w-main">' +
+        '<div class="w-hdr"><div class="w-brand"><div class="w-mark">N</div><div><b>NOX METALS</b><small>Safety training record · office staff</small></div></div></div>' +
+        '<div class="w-body"><div class="w-name">' + esc(d.name) + '</div><div class="w-id">Employee ID ' + esc(d.opId) + '</div>' +
+        '<span class="w-status ' + (recorded ? 'w-ok' : 'w-no') + '">' + (recorded ? 'SAFETY TRAINING COMPLETED' : 'SAFETY TRAINING NOT YET RECORDED') + '</span>' +
+        '<div class="w-dates">Office staff · no permit or equipment training</div></div></div>' +
+        '<div class="w-qrcol">' + qr + '<span>Scan for the<br>live card</span></div></div></div>';
+      const back = '<div class="wallet" id="wallet-back"><div class="w-back">' +
+        '<div class="w-row"><div class="w-k">Firm</div><div class="w-v">' + esc(d.firm) + '<br>' + esc(d.address || '') + '</div></div>' +
+        '<div class="w-row"><div class="w-k">Safety training</div><div class="w-v"></div></div>' +
+        (recorded ? items : '<div class="w-row"><div class="w-v">No safety training recorded yet.</div></div>') +
+        '<div class="w-legal">Shows safety training only. No permit or equipment training is granted by this card. Print at 100% scale. CR80 (3.375 × 2.125 in).</div>' +
+        '</div></div>';
+      root.innerHTML = '<div class="wallet-wrap"><div class="actions no-print">' +
+        '<a class="btn btn-ghost" href="' + esc(d.cardUrl) + '">Back to full card</a>' +
+        '<button type="button" class="btn" id="printBtn">Print wallet card</button></div>' +
+        '<p class="hint no-print">Print at 100% scale (actual size). Front prints on page 1, back on page 2. Card size is CR80: 3.375 × 2.125 in.</p>' +
+        front + back + '</div>';
+      const btn = document.getElementById('printBtn');
+      if (btn) btn.addEventListener('click', () => window.print());
+      setTimeout(() => window.print(), 400);
+      return;
+    }
+
+    document.title = 'Nox Metals · Safety Training Record';
+    const initials = String(d.name || '').split(/\s+/).map(w => w[0] || '').slice(0, 2).join('').toUpperCase();
+    const badge = recorded
+      ? '<div class="badge b-ok"><div class="big">SAFETY TRAINING</div><div class="meta">Recorded</div></div>'
+      : '<div class="badge b-none"><div class="big">SAFETY TRAINING NOT YET RECORDED</div><div class="meta">Office staff</div></div>';
+    const f = (k, v, wide) => '<div class="f' + (wide ? ' wide' : '') + '"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>';
+    const grid = '<div class="grid">' + f('Firm', esc(d.firm)) + f('Employee ID', esc(d.opId)) + '</div>';
+
+    // Safety program links only (orientation, WVPP, HazCom, LOTO, etc.); no forklift/MEWP/crane/saw programs.
+    const EQUIP = { FORKLIFT: 1, MEWP: 1, CRANE: 1, SAW: 1 };
+    const docLinks = (d.docs || []).filter(doc => !EQUIP[String(doc.key || '').toUpperCase()])
+      .filter(doc => { const t = String(doc.docTitle || '').trim(); const u = String(doc.url || '').trim();
+        return t && t !== '(none found)' && t.indexOf('(provider course') !== 0 && u.indexOf('https://') === 0; })
+      .sort((a, b) => a.order - b.order)
+      .map(doc => { const rev = String(doc.revision || '').trim();
+        return '<div class="doc"><a href="' + esc(doc.url) + '" target="_blank" rel="noopener">View program: ' + esc(doc.docTitle) + (rev ? ' (' + esc(rev) + ')' : '') + '</a></div>'; }).join('');
+
+    let body = docLinks;
+    safetyLines.forEach(l => {
+      body += '<div class="ln"><div class="top"><div class="it">' + esc(lineTitle(l.item)) + '</div></div><div class="dl">' +
+        '<span>Trainer <b>' + esc(l.trainer || '—') + '</b></span>' +
+        '<span>Trained <b>' + esc(l.trained || '—') + '</b></span>' +
+        '<span>Evaluated <b>' + esc(l.evaluated || '—') + '</b></span>' +
+        '<span>Evaluator <b>' + esc(l.evaluator || '—') + '</b></span>' +
+        '<span>Re-evaluate by <b>' + esc(l.reeval || 'No expiry') + '</b></span>' +
+        '</div></div>';
+      if (l.item === 'OSHA 10' || l.item === 'OSHA 30') {
+        (d.oscs || []).filter(o => o.course === l.item && o.cardNumber).forEach(o => {
+          body += '<div class="osc">360training certificate no.: ' + esc(o.cardNumber) + (o.issued ? ' · Completed ' + esc(o.issued) : '') + '</div>';
+        });
+      }
+      if (l.item === 'CPR & First Aid') {
+        (d.cpcs || []).forEach(c => { if (c.code) body += '<div class="osc">eCard code: ' + esc(c.code) + (c.courseDate ? ' · Course ' + esc(c.courseDate) : '') + '</div>'; });
+      }
+    });
+    orient.forEach(r => {
+      body += '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Safety orientation') + '</div></div><div class="dl">' +
+        '<span>Trained <b>' + shown(r.trained) + '</b></span>' +
+        '<span>Trainer <b>' + shown(r.trainer) + '</b></span>' +
+        '<span>Evaluated <b>' + shown(r.evaluated) + '</b></span>' +
+        '<span>Evaluator <b>' + shown(r.evaluator) + '</b></span>' +
+        '</div></div>';
+    });
+    if (!recorded) body += '<div class="ln">Safety training not yet recorded.</div>';
+    const secs = '<div class="sec"><h3>Safety training</h3>' + body + '</div>';
+
+    const sigOrder = { F1: 0, F2: 1, F5: 2 };
+    const sigs = (d.sigs || []).filter(s => s.formKey === 'F1' || s.formKey === 'F2' || s.formKey === 'F5')
+      .slice().sort((a, b) => sigOrder[a.formKey] - sigOrder[b.formKey]);
+    let sigSec = '';
+    if (sigs.length) {
+      sigSec = '<div class="sec"><h3>E-signature records</h3>' + sigs.map(s => {
+        if (s.status === 'SIGNED') {
+          const how = s.method === 'EMAIL REPLY' ? ' (email reply)' : '';
+          return '<div class="ln"><div class="top"><div class="it">' + esc(s.formName) + '</div><span class="chip c-ok">SIGNED</span></div><div class="dl">' +
+            '<span>Signed <b>' + shown(s.signed) + '</b>' + how + '</span></div></div>';
+        }
+        const url = String(s.signUrl || '').trim();
+        const safe = url.indexOf('https://docs.google.com/') === 0;
+        return '<div class="ln"><div class="top"><div class="it">' + esc(s.formName) + '</div></div><div class="dl"><span>' +
+          (safe ? '<a class="sign" href="' + esc(url) + '" target="_blank" rel="noopener">SIGN HERE</a>' : 'SIGN HERE') + '</span></div></div>';
+      }).join('') + '</div>';
+    }
+
+    root.innerHTML = '<div class="wrap"><div class="card" id="card">' + officeHead +
+      '<div class="who"><div class="avatar">' + esc(initials) + '</div><div><div class="name">' + esc(d.name) + '</div><div class="opid">Employee ID ' + esc(d.opId) + ' · ' + esc(d.firm) + '</div></div></div>' +
+      badge +
+      '<div class="live"><span class="dot"></span><span>Live record · checked <span id="clk"></span></span></div>' +
+      grid + secs + sigSec +
+      '<div class="foot">Safety training record for office staff. Read live from Nox Metals HSE records at ' + esc(d.checkedAt) + '.' +
+      '<br>Questions: ' + esc(d.authority) + ' · ' + esc(d.address) + '</div></div>' +
+      '<div class="actions no-print"><a class="btn" href="' + esc(d.walletPrintUrl) + '" target="_blank" rel="noopener">Print wallet card</a></div>' +
+      '<p class="hint no-print">Opens a CR80 wallet-size card (3.375 × 2.125 in), front and back, ready to print.</p></div>';
+    const clk = document.getElementById('clk');
+    if (clk) {
+      const tick = () => { clk.textContent = new Date().toLocaleString('en-US', {month:'2-digit',day:'2-digit',year:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZone:'America/Detroit'}); };
+      tick(); setInterval(tick, 1000);
+    }
+  }
+
   function render(d) {
+    if (isOfficeStaff(d)) { renderOffice(d); return; }
     if (d.state === 'NOID' || d.state === 'NOTFOUND') {
       showMsg(
         d.state === 'NOID' ? "Scan an operator's QR code" : 'Permit not found',
