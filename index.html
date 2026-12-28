@@ -510,7 +510,8 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       if (g === 'Safety training') {
         if (item === 'Safety policy / PPE' || item === 'Workplace violence prevention (WVPP)' ||
             item.indexOf('PPE training certification') === 0 || item.indexOf('IIPP') === 0) return 'ORIENTATION';
-        if (item === 'Lockout / tagout' || item.indexOf('Lockout/tagout authorized employee') === 0) return 'LOTO';
+        if (item === 'Lockout / tagout' || item.indexOf('Lockout/tagout authorized employee') === 0 ||
+            item === 'Lockout/tagout awareness (affected employee)') return 'LOTO';
         if (item === 'HazCom / SDS') return 'HAZCOM';
         if (item === 'OSHA 10' || item === 'OSHA 30') return 'OSHA';
       }
@@ -539,7 +540,18 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       '</div>';
     const recs = d.recs || [];
     const orient = recs.filter(r => r.kind === 'ORIENTATION');
-    const forks = recs.filter(r => r.kind === 'FORKLIFT');
+    // REC FORKLIFT rows repeat the operator's Forklift card lines, so the training section showed each
+    // truck type twice. Keep a REC row only when no Forklift line already covers that truck type
+    // (operators with no forklift lines keep their "Forklift training / NOT RECORDED" placeholder).
+    const forkType = (item) => String(item || '').replace(/\s*\(.*\)\s*$/, '').trim().toLowerCase();
+    const lineForkTypes = {};
+    let hasForkLine = false;
+    (d.lines || []).forEach(l => {
+      if (l.group === 'Forklift') { hasForkLine = true; lineForkTypes[forkType(l.item)] = true; }
+    });
+    const forks = recs.filter(r => r.kind === 'FORKLIFT' &&
+      !lineForkTypes[forkType(r.item)] &&
+      !(hasForkLine && r.status === 'NOT RECORDED'));
     const orientHtml = orient.map(r => {
       if (r.status === 'NOT RECORDED') {
         return '<div class="ln"><div class="top"><div class="it">' + esc(r.item || 'Safety orientation') + '</div></div>' + recBlank() + '</div>';
@@ -747,7 +759,35 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       if (!issued) state = 'NOCARD';
       else if (expUtc != null && expUtc < tUtc) state = 'EXPIRED';
 
-      const lines = rawLines.map(r => {
+      // One LOTO line per person. The generated authorized-employee line (Operators Y-AB) and the
+      // "Lockout / tagout" Card Lines entry describe the same training. Keep the Card Lines details
+      // and label the single entry by the person's recorded authorization.
+      const isLotoAuth = r => String(r[3] || '').trim().indexOf('Lockout/tagout authorized employee') === 0;
+      const lotoAuth = rawLines.filter(r => isLotoAuth(r) && String(r[10] || '').trim() === 'CERTIFIED')[0];
+      const lotoStatus = rawLines.filter(isLotoAuth)[0];
+      const hasLotoTraining = rawLines.some(r => String(r[3] || '').trim() === 'Lockout / tagout');
+      let lotoShown = false;
+      const cardLines = [];
+      rawLines.forEach(r => {
+        const item = String(r[3] || '').trim();
+        if (!hasLotoTraining || !lotoStatus) { cardLines.push(r); return; }
+        if (isLotoAuth(r)) return;
+        if (item !== 'Lockout / tagout') { cardLines.push(r); return; }
+        if (lotoShown) return;
+        lotoShown = true;
+        const merged = r.slice();
+        if (lotoAuth) {
+          merged[3] = 'Lockout/tagout authorized employee (29 CFR 1910.147(c)(7))';
+          [5, 6, 7, 8, 9].forEach(i => {
+            if (!String(merged[i] || '').trim()) merged[i] = lotoAuth[i] || '';
+          });
+        } else {
+          merged[3] = 'Lockout/tagout awareness (affected employee)';
+        }
+        cardLines.push(merged);
+      });
+
+      const lines = cardLines.map(r => {
         const rawSt = String(r[10] || '').trim();
         const trainer = String(r[5] || '').trim();
         const trained = String(r[6] || '').trim();
@@ -756,7 +796,10 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
         const reeval = String(r[9] || '').trim();
         const reUtc = parseMDY(reeval);
         const undated = !trained && !evaluated;
-        const blank = undated;
+        // A recorded forklift line whose trained/evaluated dates are not yet entered (e.g. multi-directional)
+        // still shows its trainer, evaluator and re-evaluate date instead of an empty card.
+        const forkRecorded = String(r[4] || '').trim() === 'Forklift' && !!(trainer || evaluator || reeval);
+        const blank = undated && !forkRecorded;
         let st = 'CURRENT';
         if (rawSt === 'MISSING EVALUATOR') st = 'MISSING EVALUATOR';
         else if (rawSt === 'CERTIFIED' || rawSt === 'NOT CERTIFIED') st = rawSt;
