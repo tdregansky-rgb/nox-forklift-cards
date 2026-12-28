@@ -19,6 +19,8 @@
   .mark{width:38px;height:38px;border-radius:9px;background:var(--gold);color:var(--navy);display:grid;place-items:center;font-weight:900;font-size:20px;letter-spacing:-1px}
   .brand b{font-size:19px;letter-spacing:3px;font-weight:800}
   .brand small{display:block;font-size:11px;opacity:.75;letter-spacing:.4px;margin-top:2px}
+  .brand small.site{margin-top:3px;line-height:1.35;opacity:.9}
+  .brand small.site b{font-size:inherit;letter-spacing:.2px;font-weight:800}
   .title{margin-top:14px;font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:var(--gold);font-weight:700}
   .sub{font-size:12px;opacity:.75;margin-top:2px;padding-bottom:6px}
   .who{display:flex;gap:14px;align-items:center;padding:18px 20px 6px}
@@ -135,11 +137,67 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
   const printMode = String(params.get('print') || '').trim().toLowerCase() === 'wallet';
   const csvUrl = params.get('csv') || PUBLISHED_CSV_URL;
 
-  const head = (addr) => '<div class="hdr"><div class="brand"><div class="mark">N</div><div><b>NOX METALS</b><small>' + esc(addr || 'Ferndale, Michigan') + '</small></div></div>' +
-    '<div class="title">Industrial Truck Operator Permit</div><div class="sub">MIOSHA Part 21 · R 408.12154 &nbsp;|&nbsp; OSHA 29 CFR 1910.178(l)</div></div>';
+  const DEFAULT_SUB = 'MIOSHA Part 21 · R 408.12154 &nbsp;|&nbsp; OSHA 29 CFR 1910.178(l)';
+  const NO_SITES = 'Authorized sites: none recorded. Contact Nox HSE.';
+
+  function siteList(d) {
+    return (d && d.sites) ? d.sites : [];
+  }
+  function siteStatusText(s) {
+    const extras = [];
+    if (s.ends) extras.push('ends ' + s.ends);
+    if (s.effective && String(s.status || '').toLowerCase() !== 'active') extras.push('effective ' + s.effective);
+    return (s.status || '') + (extras.length ? ' (' + extras.join(', ') + ')' : '');
+  }
+  function headerSitesHtml(sites) {
+    if (!sites.length) return '<small>' + esc(NO_SITES) + '</small>';
+    return '<small>Authorized sites</small>' + sites.map(s =>
+      '<small class="site"><b>' + esc(s.site) + '</b> — ' + esc(s.address) + ' — ' + esc(siteStatusText(s)) + '</small>'
+    ).join('');
+  }
+  function citationHtml(sites) {
+    if (!sites.length) return DEFAULT_SUB;
+    const seen = [];
+    sites.forEach(s => {
+      const st = String(s.standard || '').trim();
+      if (st && seen.indexOf(st) === -1) seen.push(st);
+    });
+    return seen.length ? seen.map(esc).join(' &nbsp;|&nbsp; ') : DEFAULT_SUB;
+  }
+  function questionsPlace(d) {
+    const addrs = siteList(d).map(s => s.address).filter(Boolean);
+    return addrs.length ? addrs.join(' · ') : 'Nox Metals HSE';
+  }
+  function hasCaSite(sites) {
+    return sites.some(s => String(s.state || '').toUpperCase() === 'CA' || /cal\/osha/i.test(String(s.standard || '')));
+  }
+  function sitesSectionHtml(sites) {
+    let body;
+    if (!sites.length) {
+      body = '<div class="ln">' + esc(NO_SITES) + '</div>';
+    } else {
+      body = sites.map(s =>
+        '<div class="ln"><div class="top"><div class="it">' + esc(s.site) + '</div></div><div class="dl">' +
+          '<span>Address <b>' + esc(s.address || '—') + '</b></span>' +
+          '<span>Governing standard <b>' + esc(s.standard || '—') + '</b></span>' +
+          '<span>Status <b>' + esc(s.status || '—') + '</b></span>' +
+          '<span>Effective <b>' + esc(s.effective || '—') + '</b></span>' +
+          '<span>Ends <b>' + esc(s.ends || '—') + '</b></span>' +
+          '<span>Authorized equipment <b>' + esc(s.equipment || '—') + '</b></span>' +
+        '</div></div>'
+      ).join('');
+    }
+    return '<div class="sec"><h3>Authorized sites</h3>' + body + '</div>';
+  }
+
+  const head = () => '<div class="hdr"><div class="brand"><div class="mark">N</div><div><b>NOX METALS</b></div></div>' +
+    '<div class="title">Industrial Truck Operator Permit</div><div class="sub">' + DEFAULT_SUB + '</div></div>';
+  const permitHead = (sites) => '<div class="hdr"><div class="brand"><div class="mark">N</div><div><b>NOX METALS</b>' +
+    headerSitesHtml(sites) + '</div></div>' +
+    '<div class="title">Industrial Truck Operator Permit</div><div class="sub">' + citationHtml(sites) + '</div></div>';
 
   function showMsg(title, body, addr, auth, checkedAt) {
-    root.innerHTML = '<div class="wrap"><div class="card">' + head(addr) +
+    root.innerHTML = '<div class="wrap"><div class="card">' + head() +
       '<div class="msg"><h2>' + esc(title) + '</h2><p>' + esc(body) + '</p></div>' +
       (checkedAt ? '<div class="foot">Checked ' + esc(checkedAt) + (auth ? ' · Issued by ' + esc(auth) : '') + '</div>' : '') +
       '</div></div>';
@@ -372,14 +430,19 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
         '<div class="w-dates">Issued ' + esc(d.issued || '—') + '  ·  Expires ' + esc(d.expires || '—') + '</div>' +
         '</div></div>' +
         '<div class="w-qrcol">' + qr + '<span>Scan for the<br>live full card</span></div></div></div>';
+      const walletSites = siteList(d);
+      const walletSiteNames = walletSites.map(s => s.site).filter(Boolean);
+      const walletFirm = esc(d.firm) + (walletSiteNames.length ? '<br>' + walletSiteNames.map(esc).join(', ') : '');
+      const walletLegalCite = 'MIOSHA Part 21 R 408.12154 · OSHA 29 CFR 1910.178(l)' +
+        (hasCaSite(walletSites) ? ' · Cal/OSHA Title 8 CCR §3668' : '');
       const back = '<div class="wallet" id="wallet-back">' +
         '<div class="w-back">' +
-        '<div class="w-row"><div class="w-k">Firm</div><div class="w-v">' + esc(d.firm) + '<br>' + esc(d.address || '') + '</div></div>' +
+        '<div class="w-row"><div class="w-k">Firm</div><div class="w-v">' + walletFirm + '</div></div>' +
         '<div class="w-row"><div class="w-k">Issuing authority</div><div class="w-v">' + esc(d.authority || '—') + '</div></div>' +
         '<div class="w-row"><div class="w-k">Forklift evaluator</div><div class="w-v">' + esc(d.evaluators || '—') + '</div></div>' +
         '<div class="w-row"><div class="w-k">Restrictions</div><div class="w-v">' + esc(d.restrictions || 'None') + '</div></div>' +
         (!unqualified && d.knowledgeTest ? '<div class="w-row"><div class="w-k">Knowledge test</div><div class="w-v">Passed ' + esc(d.knowledgeTest) + '</div></div>' : '') +
-        '<div class="w-legal">MIOSHA Part 21 R 408.12154 · OSHA 29 CFR 1910.178(l). Valid only with ' + esc(d.firm) +
+        '<div class="w-legal">' + walletLegalCite + '. Valid only with ' + esc(d.firm) +
         ' and for no more than 3 years from issue. Print at 100% scale (do not fit to page). Front is page 1, back is page 2. CR80 (3.375 × 2.125 in).</div>' +
         '</div></div>';
       root.innerHTML = '<div class="wallet-wrap">' +
@@ -595,14 +658,15 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       }).join('') + '</div>';
     }
 
-    root.innerHTML = '<div class="wrap"><div class="card" id="card">' + head(d.address) +
+    const cardSites = siteList(d);
+    root.innerHTML = '<div class="wrap"><div class="card" id="card">' + permitHead(cardSites) +
       '<div class="who">' + pic + '<div><div class="name">' + esc(d.name) + '</div><div class="opid">Operator ID ' + esc(d.opId) + ' · ' + esc(d.firm) + '</div></div></div>' +
       badge + warns +
       '<div class="live"><span class="dot"></span><span>Live record · checked <span id="clk"></span></span></div>' +
-      grid + secs + sigSec +
+      grid + sitesSectionHtml(cardSites) + secs + sigSec +
       '<div class="foot">This permit is valid only with ' + esc(d.firm) + ' and for no more than 3 years from issue (MIOSHA R 408.12154(5)). ' +
       'Training and practical evaluation certified per OSHA 29 CFR 1910.178(l)(6). Read live from Nox Metals HSE records at ' + esc(d.checkedAt) + '.' +
-      '<br>Questions: ' + esc(d.authority) + ' · ' + esc(d.address) + '</div></div>' +
+      '<br>Questions: ' + esc(d.authority) + ' · ' + esc(questionsPlace(d)) + '</div></div>' +
       '<div class="actions no-print"><a class="btn" href="' + esc(d.walletPrintUrl) + '" target="_blank" rel="noopener">Print wallet card</a></div>' +
       '<p class="hint no-print">Opens a CR80 wallet-size card (3.375 × 2.125 in), front and back, ready to print.</p></div>';
 
@@ -634,6 +698,7 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
       const rawDocs = [];
       const rawOscs = [];
       const rawCpcs = [];
+      const rawSites = [];
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
         if (!r || !r.length) continue;
@@ -654,8 +719,20 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
           rawOscs.push(r);
         } else if (r[0] === 'CPC' && rowId === id) {
           rawCpcs.push(r);
+        } else if (r[0] === 'SITE' && String(r[1]).trim().toUpperCase() === id) {
+          rawSites.push(r);
         }
       }
+      const sites = rawSites.map(r => ({
+        site: String(r[3] || '').trim(),
+        address: String(r[4] || '').trim(),
+        state: String(r[5] || '').trim(),
+        standard: String(r[6] || '').trim(),
+        status: String(r[7] || '').trim(),
+        effective: String(r[8] || '').trim(),
+        ends: String(r[9] || '').trim(),
+        equipment: String(r[10] || '').trim()
+      }));
       const checkedAt = nowDetroitLabel();
       if (!op) {
         render(Object.assign({}, meta, { state: 'NOTFOUND', checkedAt }));
@@ -746,7 +823,8 @@ const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT26R
           course: String(r[3] || '').trim(),
           code: String(r[4] == null ? '' : r[4]).trim(),
           courseDate: String(r[5] || '').trim()
-        }))
+        })),
+        sites
       }));
     })
     .catch(err => {
